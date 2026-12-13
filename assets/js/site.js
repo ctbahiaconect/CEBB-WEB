@@ -255,11 +255,12 @@
       var nome = f.querySelector('#c-nome').value.trim(), email = f.querySelector('#c-email').value.trim(), texto = f.querySelector('#c-texto').value.trim();
       if (!nome || !/^\S+@\S+\.\S+$/.test(email) || !texto) { UI.toast('Preencha nome, e-mail válido e mensagem.'); return; }
       var msg = { id: Store.uid('m'), nome: nome, email: email, assunto: f.querySelector('#c-assunto').value, texto: texto, data: new Date().toISOString(), lida: false };
+      var s = D.settings, corpo = 'Nome: ' + nome + '\nE-mail: ' + email + '\nAssunto: ' + msg.assunto + '\n\n' + texto;
       f.reset(); UI.confete();
       UI.modal('<h3>Quase lá! Escolha como enviar</h3><p style="color:var(--suave)">Para a sua mensagem chegar até a escola, envie por um destes canais já preenchidos:</p>' +
         '<div style="display:grid;gap:.7rem"><a class="btn btn-primario" href="mailto:' + esc(s.email) + '?subject=' + encodeURIComponent('[Site] ' + msg.assunto) + '&body=' + encodeURIComponent(corpo) + '">✉️ Enviar por e-mail</a>' +
         (s.whatsapp ? '<a class="btn btn-primario" style="background:#1FA971" target="_blank" rel="noopener" href="https://wa.me/' + esc(s.whatsapp) + '?text=' + encodeURIComponent(corpo) + '">💬 Enviar pelo WhatsApp</a>' : '') + '<button class="btn btn-ghost" data-fechar>Fechar</button></div>');
-      CebbApi.request('/api/messages', { method: 'POST', json: { name: nome, email: email, subject: msg.assunto, text: texto } }).catch(function () {});
+      CebbApi.request('/api/messages', { method: 'POST', json: { name: nome, email: email, subject: msg.assunto, text: texto } }).then(function () { UI.toast('Mensagem salva no servidor!'); }).catch(function (x) { UI.toast('Não foi possível salvar: ' + x.message); });
     });
   }
 
@@ -273,16 +274,40 @@
         '<div style="display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap"><a class="btn btn-primario" href="#/salas">Entrar nas salas</a><button class="btn btn-ghost" id="conta-sair">Sair da conta</button></div></div></div></section>';
     }
     return topo('Entrar ou criar conta', 'Os dados são armazenados no servidor da escola.') +
-      '<section class="secao"><div class="container"><div class="grid g2" style="max-width:900px;margin:auto;align-items:start"><div class="card"><h3>Já tenho conta</h3><form class="form" id="f-login-api"><div class="campo"><label>Usuário ou e-mail</label><input class="input" id="login-user" required autocomplete="username"></div><div class="campo"><label>Senha</label><input class="input" id="login-pass" type="password" required autocomplete="current-password"></div><button class="btn btn-primario" style="width:100%">Entrar</button></form></div>' +
+      '<section class="secao"><div class="container"><div class="grid g2" style="max-width:900px;margin:auto;align-items:start"><div class="card"><h3>Já tenho conta</h3><form class="form" id="f-login-api"><div class="campo"><label>Usuário ou e-mail</label><input class="input" id="login-user" required autocomplete="username"></div><div class="campo"><label>Senha</label><input class="input" id="login-pass" type="password" required autocomplete="current-password"></div><div class="erro" id="login-api-erro" role="alert" style="color:var(--vermelho);margin:.6rem 0"></div><button class="btn btn-primario" style="width:100%">Entrar</button></form></div>' +
       '<div class="card"><h3>Criar conta</h3><form class="form" id="f-registro-api" enctype="multipart/form-data"><div class="campo"><label>Nome completo</label><input class="input" id="reg-nome" required maxlength="80"></div><div class="campo"><label>Usuário</label><input class="input" id="reg-user" required minlength="3" maxlength="30"></div><div class="campo"><label>E-mail</label><input class="input" id="reg-email" type="email" required></div><div class="campo"><label>Perfil</label><select class="select" id="reg-role"><option value="student">Estudante</option><option value="teacher">Professor(a)</option><option value="guardian">Responsável</option></select></div><div class="campo"><label>Senha</label><input class="input" id="reg-pass" type="password" required minlength="6" autocomplete="new-password"></div><div class="campo"><label>Foto de perfil *</label><input class="input" id="reg-photo" type="file" accept="image/jpeg,image/png,image/webp" required></div><button class="btn btn-primario" style="width:100%">Criar conta</button></form></div></div></div></section>';
   };
 
+  function mostrarConta() {
+    app.innerHTML = '<div class="pg-in">' + P.conta() + '</div>';
+    ligarConta();
+    UI.observar(app);
+  }
+
   function ligarConta() {
-    var sair = document.getElementById('conta-sair'); if (sair) sair.onclick = function () { CebbApi.logout(); location.hash = '#/conta'; location.reload(); };
+    /* A sessão foi criada pelo login/cadastro; não consultar /me imediatamente. */
+    var sair = document.getElementById('conta-sair');
+    if (sair) sair.onclick = function () { CebbApi.logout(); window.dispatchEvent(new Event('hashchange')); };
     var login = document.getElementById('f-login-api');
-    if (login) login.addEventListener('submit', async function (e) { e.preventDefault(); try { await CebbApi.login(document.getElementById('login-user').value, document.getElementById('login-pass').value); UI.toast('Login realizado!'); window.dispatchEvent(new Event('hashchange')); } catch (x) { UI.toast(x.message); } });
+    if (login) login.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var erro = document.getElementById('login-api-erro'), botao = login.querySelector('button');
+      if (erro) erro.textContent = '';
+      if (botao) botao.disabled = true;
+      try {
+        var usuario = await CebbApi.login(document.getElementById('login-user').value, document.getElementById('login-pass').value);
+        if (!usuario) throw new Error('O servidor não retornou os dados da conta');
+        UI.toast('Login realizado!');
+        mostrarConta();
+      } catch (x) {
+        if (erro) erro.textContent = x.message;
+        else UI.toast(x.message);
+      } finally {
+        if (botao) botao.disabled = false;
+      }
+    });
     var registro = document.getElementById('f-registro-api');
-    if (registro) registro.addEventListener('submit', async function (e) { e.preventDefault(); try { var photo = document.getElementById('reg-photo').files[0]; await CebbApi.register({ name: document.getElementById('reg-nome').value, username: document.getElementById('reg-user').value, email: document.getElementById('reg-email').value, password: document.getElementById('reg-pass').value, role: document.getElementById('reg-role').value, photo: photo }); UI.toast('Conta criada com sucesso!'); window.dispatchEvent(new Event('hashchange')); } catch (x) { UI.toast(x.message); } });
+    if (registro) registro.addEventListener('submit', async function (e) { e.preventDefault(); try { var photo = document.getElementById('reg-photo').files[0]; await CebbApi.register({ name: document.getElementById('reg-nome').value, username: document.getElementById('reg-user').value, email: document.getElementById('reg-email').value, password: document.getElementById('reg-pass').value, role: document.getElementById('reg-role').value, photo: photo }); UI.toast('Conta criada com sucesso!'); mostrarConta(); } catch (x) { UI.toast(x.message); } });
   }
 
   function desligada() { return topo('Página indisponível', '', 'Indisponível') + '<section class="secao"><div class="container vazio"><div class="ic">🚧</div><p>Esta seção está desativada no momento.</p><a class="btn btn-primario" href="#/">Voltar ao início</a></div></section>'; }
