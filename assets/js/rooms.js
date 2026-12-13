@@ -135,23 +135,35 @@
     /* ----- chat ----- */
     var box = el.querySelector('#msgs');
     function pintar() {
-      var l = lerJSON(chatKey, []);
-      box.innerHTML = l.length ? l.map(function (m) {
-        if (m.sis) return '<div class="msg sistema">' + UI.esc(m.t) + '</div>';
-        return '<div class="msg' + (m.n === s.nome ? ' eu' : '') + '"><b>' + UI.esc(m.n) + (m.p === 'professor' ? ' · prof.' : '') + '</b>' + UI.esc(m.t) + '</div>';
-      }).join('') : '<div class="msg sistema">Seja o primeiro a escrever 👋</div>';
-      box.scrollTop = box.scrollHeight;
+      if (global.CebbApi) {
+        CebbApi.request('/api/chat/' + encodeURIComponent(id)).then(function (l) {
+          box.innerHTML = l.length ? l.map(function (m) {
+            return '<div class="msg' + (m.name === s.nome ? ' eu' : '') + '"><b>' + UI.esc(m.name) + '</b>' + UI.esc(m.text) + '</div>';
+          }).join('') : '<div class="msg sistema">Seja o primeiro a escrever 👋</div>';
+          box.scrollTop = box.scrollHeight;
+        }).catch(function () {
+          box.innerHTML = '<div class="msg sistema">Não foi possível carregar o chat do servidor.</div>';
+        });
+        return;
+      }
+      box.innerHTML = '<div class="msg sistema">Conexão da API indisponível.</div>';
     }
-    function enviar(m) { var l = lerJSON(chatKey, []); l.push(m); gravar(chatKey, l.slice(-120)); pintar(); }
-    function sistema(t) { enviar({ sis: 1, t: t }); }
+    function enviar(m) {
+      if (m.sis) return;
+      CebbApi.request('/api/chat/' + encodeURIComponent(id), { method: 'POST', json: { name: s.nome, text: m.t } }).then(function () {
+        pintar();
+      }).catch(function (x) { UI.toast('Não foi possível enviar: ' + x.message); });
+    }
+    function sistema(t) {
+      var l = lerJSON(chatKey, []); l.push({ sis: 1, t: t }); gravar(chatKey, l.slice(-120)); pintar();
+    }
     el.querySelector('#f-chat').addEventListener('submit', function (e) {
       e.preventDefault();
       var i = el.querySelector('#chat-in'), t = i.value.trim(); if (!t) return;
       enviar({ n: s.nome, p: s.perfil, t: t }); i.value = '';
     });
     pintar();
-    var onSt = function (e) { if (e.key === chatKey) pintar(); if (e.key === presKey) presenca(); };
-    global.addEventListener('storage', onSt); listeners.push(['storage', onSt]);
+    timers.push(setInterval(pintar, 4000));
 
     /* ----- presença ----- */
     function presenca() {
