@@ -15,7 +15,7 @@
   function fmt(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
   function getP(o, p) { return p.split('.').reduce(function (a, k) { return a == null ? a : a[k]; }, o); }
   function setP(o, p, v) { var ks = p.split('.'), l = ks.pop(); var t = ks.reduce(function (a, k) { return a[k]; }, o); t[l] = v; }
-  function salvar(msg) { if (Store.save(D)) { toast(msg || 'Alterações salvas'); return true; } return false; }
+  function salvar(msg) { if (Store.save(D)) { if (window.CebbApi) CebbApi.request('/api/content', { method: 'PUT', json: D }).catch(function (x) { toast('Salvo localmente; servidor: ' + x.message, true); }); toast(msg || 'Alterações salvas'); return true; } return false; }
   var tt;
   function toast(m, erro) { var t = $('#toast'); t.textContent = m; t.className = 'toast on' + (erro ? ' erro-t' : ''); clearTimeout(tt); tt = setTimeout(function () { t.classList.remove('on'); }, 2600); }
   function modal(html) { var m = $('#modal'), b = $('#modal-box'); b.innerHTML = html; m.classList.add('aberto'); var f = $('input:not([type=hidden]):not([type=file]),textarea,select', b); if (f) setTimeout(function () { f.focus(); }, 50); return b; }
@@ -29,13 +29,14 @@
     var erro = $('#l-erro');
     if (Date.now() < bloqueio) { erro.textContent = 'Muitas tentativas. Aguarde ' + Math.ceil((bloqueio - Date.now()) / 1000) + ' s.'; return; }
     var user = $('#l-user').value.trim().toLowerCase(), pass = $('#l-pass').value;
-    Store.sha256(pass).then(function (h) {
-      var u = D.admins.filter(function (a) { return a.user.toLowerCase() === user && a.hash === h; })[0];
-      if (!u) { falhas++; if (falhas >= 5) { bloqueio = Date.now() + 30000; falhas = 0; erro.textContent = 'Muitas tentativas. Aguarde 30 s.'; } else erro.textContent = 'Usuário ou senha incorretos.'; return; }
+    CebbApi.login(user, pass).then(function (u) {
+      if (u.role !== 'admin') { erro.textContent = 'Esta conta não tem acesso administrativo.'; CebbApi.logout(); return; }
       falhas = 0; erro.textContent = '';
-      sessao = { id: u.id, user: u.user, nome: u.nome };
+      sessao = { id: u.id, user: u.username, nome: u.name, role: u.role };
       try { sessionStorage.setItem(SESSAO, JSON.stringify(sessao)); } catch (x) {}
       entrar();
+    }).catch(function (x) {
+      falhas++; if (falhas >= 5) { bloqueio = Date.now() + 30000; falhas = 0; erro.textContent = 'Muitas tentativas. Aguarde 30 s.'; } else erro.textContent = x.message || 'Usuário ou senha incorretos.';
     });
   });
   function entrar() {
@@ -358,39 +359,22 @@
   };
 
   /* ---- mensagens ---- */
-  function todasMensagens() {
-    var loc = []; try { loc = JSON.parse(localStorage.getItem('bb_msgs_visitante')) || []; } catch (e) {}
-    var ids = {}; var out = [];
-    (D ? D.mensagens : []).concat(loc).forEach(function (m) { if (!ids[m.id]) { ids[m.id] = 1; out.push(m); } });
-    return out.sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); });
-  }
-  function salvarMsgLocais(lista) { try { localStorage.setItem('bb_msgs_visitante', JSON.stringify(lista.filter(function (m) { return m._local; }))); } catch (e) {} }
   PAGINAS.mensagens = function () {
-    var loc = []; try { loc = JSON.parse(localStorage.getItem('bb_msgs_visitante')) || []; } catch (e) {}
-    var locIds = {}; loc.forEach(function (m) { locIds[m.id] = 1; });
-    function desenhar() {
-      var l = todasMensagens();
-      contentEl.innerHTML = '<div class="aviso-box azul">As mensagens do formulário do site são enviadas pelo e-mail ou WhatsApp da escola. Esta caixa mostra as mensagens registradas <b>neste navegador</b>.</div>' +
+    contentEl.innerHTML = '<div class="painel vazio"><div class="ic">📭</div><p>Carregando mensagens do servidor...</p></div>';
+    CebbApi.request('/api/messages').then(function (l) {
+      contentEl.innerHTML = '<div class="aviso-box azul">Mensagens armazenadas no banco <b>mensagens.db</b>.</div>' +
         (l.length ? l.map(function (m) {
-          return '<article class="msg-card' + (m.lida ? '' : ' nova') + '"><header><div><b>' + esc(m.nome) + '</b> <span class="muted">&lt;' + esc(m.email) + '&gt;</span></div><div><span class="tag">' + esc(m.assunto) + '</span> <span class="muted">' + new Date(m.data).toLocaleString('pt-BR') + '</span></div></header><p>' + esc(m.texto) + '</p>' +
-            '<div class="barra-acoes" style="margin:0"><a class="bt bt-primario bt-sm" href="mailto:' + esc(m.email) + '?subject=' + encodeURIComponent('Re: ' + m.assunto) + '">Responder</a><button class="bt bt-ghost bt-sm" data-l="' + esc(m.id) + '">' + (m.lida ? 'Marcar como nova' : 'Marcar como lida') + '</button><button class="bt bt-ghost bt-sm" style="color:var(--vermelho)" data-x="' + esc(m.id) + '">Excluir</button></div></article>';
+          return '<article class="msg-card"><header><div><b>' + esc(m.name || '') + '</b> <span class="muted">&lt;' + esc(m.email || '') + '&gt;</span></div><div><span class="tag">' + esc(m.subject || '') + '</span> <span class="muted">' + esc(m.created_at || '') + '</span></div></header><p>' + esc(m.text) + '</p><div class="barra-acoes" style="margin:0"><a class="bt bt-primario bt-sm" href="mailto:' + esc(m.email || '') + '">Responder</a></div></article>';
         }).join('') : '<div class="painel vazio"><div class="ic">📭</div><p>Nenhuma mensagem registrada.</p></div>');
-      $$('[data-l]').forEach(function (b) { b.onclick = function () { alt(b.getAttribute('data-l'), function (m) { m.lida = !m.lida; }); }; });
-      $$('[data-x]').forEach(function (b) { b.onclick = function () { if (!confirm('Excluir esta mensagem?')) return; var id = b.getAttribute('data-x'); D.mensagens = D.mensagens.filter(function (m) { return m.id !== id; }); loc = loc.filter(function (m) { return m.id !== id; }); try { localStorage.setItem('bb_msgs_visitante', JSON.stringify(loc)); } catch (e) {} salvar('Mensagem excluída'); montarMenu(); desenhar(); }; });
-    }
-    function alt(id, fn) {
-      var m = D.mensagens.filter(function (x) { return x.id === id; })[0];
-      if (!m) { m = loc.filter(function (x) { return x.id === id; })[0]; if (m) { fn(m); try { localStorage.setItem('bb_msgs_visitante', JSON.stringify(loc)); } catch (e) {} } }
-      else { fn(m); Store.save(D); }
-      montarMenu(); desenhar();
-    }
-    desenhar();
+    }).catch(function (x) {
+      contentEl.innerHTML = '<div class="painel vazio"><div class="ic">⚠️</div><p>' + esc(x.message) + '</p></div>';
+    });
   };
 
   /* ---- backup ---- */
   PAGINAS.backup = function () {
     var json = Store.exportJSON(), kb = Math.round(json.length / 1024), pct = Math.min(100, Math.round(kb / 5120 * 100));
-    contentEl.innerHTML = '<div class="painel"><h2>Como publicar suas alterações</h2><p class="sub">O painel grava no navegador de quem edita. Para que todos os visitantes vejam as mudanças:</p><ol style="margin:0;padding-left:1.2rem"><li>Clique em <b>Baixar arquivo de publicação</b>.</li><li>Envie o arquivo para a hospedagem do site na pasta <code>assets/data/</code> com o nome <code>site-data.json</code> (substituindo o anterior).</li><li>Pronto: visitantes que não editaram o site neste navegador passam a ver o conteúdo novo.</li></ol>' +
+    contentEl.innerHTML = '<div class="painel"><h2>Armazenamento no servidor</h2><p class="sub">Todas as alterações são gravadas no banco <code>conteudo.db</code>. Não é necessário exportar arquivos ou usar o navegador como banco de dados.</p>' +
       '<div class="barra-acoes" style="margin-top:1.2rem"><button class="bt bt-primario" id="b-pub">⬇ Baixar arquivo de publicação</button></div></div>' +
       '<div class="painel"><h2>Backup e restauração</h2><div class="barra-acoes"><button class="bt bt-ghost" id="b-exp">Exportar backup (.json)</button><label class="bt bt-ghost" style="margin:0;cursor:pointer">Importar backup<input type="file" id="b-imp" accept=".json,application/json" hidden></label><button class="bt bt-ghost" id="b-reset" style="color:var(--vermelho)">Restaurar conteúdo original</button></div>' +
       '<p class="muted" style="margin:.8rem 0 .4rem">Armazenamento usado neste navegador: <b>' + kb + ' KB</b> de cerca de 5.000 KB.</p><div class="barra-uso"><i style="width:' + pct + '%"></i></div></div>';
@@ -434,7 +418,7 @@
   Store.carregarPublicado('../assets/data/site-data.json').then(function () {
     D = Store.get();
     try { sessao = JSON.parse(sessionStorage.getItem(SESSAO)); } catch (e) { sessao = null; }
-    if (sessao && D.admins.some(function (a) { return a.id === sessao.id; })) entrar();
+    if (sessao && sessao.role === 'admin') entrar();
   });
   D = Store.get();
 })();
