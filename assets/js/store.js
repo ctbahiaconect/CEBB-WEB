@@ -1,8 +1,8 @@
 /* ============================================================
    Colégio Estadual Barros Barreto — Armazenamento de dados
    Compartilhado entre o site público e o painel administrativo.
-   Os dados ficam no navegador (localStorage). Para publicar as
-   alterações em outro computador, use Backup > Exportar/Importar.
+   Os dados ficam no banco SQLite do backend. O navegador não
+   mantém conteúdo público persistido localmente.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -219,42 +219,37 @@
     defaults: function () { return clone(DEFAULTS); },
     get: function () {
       if (cache) return cache;
-      var raw = null;
-      try { raw = JSON.parse(localStorage.getItem(KEY)); } catch (e) { raw = null; }
-      cache = merge(DEFAULTS, raw);
+      cache = merge(DEFAULTS, null);
       return cache;
     },
     save: function (data) {
-      cache = data || cache;
-      try {
-        localStorage.setItem(KEY, JSON.stringify(cache));
-        return true;
-      } catch (e) {
-        alert('Não foi possível salvar: o armazenamento do navegador está cheio. Remova imagens grandes ou exporte um backup.');
-        return false;
+      cache = merge(DEFAULTS, data || cache);
+      if (global.CebbApi) {
+        CebbApi.request('/api/content', { method: 'PUT', json: cache }).catch(function () {});
       }
+      return true;
     },
-    reset: function () { cache = null; try { localStorage.removeItem(KEY); } catch (e) {} },
+    reset: function () {
+      cache = merge(DEFAULTS, null);
+      if (global.CebbApi) CebbApi.request('/api/content', { method: 'PUT', json: cache }).catch(function () {});
+    },
     reload: function () { cache = null; return Store.get(); },
     uid: function (p) { return (p || 'id') + Math.random().toString(36).slice(2, 9); },
     exportJSON: function () { return JSON.stringify(Store.get(), null, 2); },
     importJSON: function (txt) {
-      var obj = JSON.parse(txt);
+      var obj = typeof txt === 'string' ? JSON.parse(txt) : txt;
       cache = merge(DEFAULTS, obj);
       return Store.save(cache);
     },
-    /* Carrega o arquivo publicado (assets/data/site-data.json) quando este navegador
-       ainda não tem edições locais. Assim os visitantes veem o conteúdo publicado. */
-    carregarPublicado: function (url) {
-      var temLocal = false;
-      try { temLocal = !!localStorage.getItem(KEY); } catch (e) {}
-      if (temLocal || !global.fetch) return Promise.resolve(false);
-      var tempo = new Promise(function (res) { setTimeout(function () { res(null); }, 2500); });
-      var busca = fetch(url, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
-      return Promise.race([busca, tempo]).then(function (obj) {
-        if (obj && typeof obj === 'object') { cache = merge(DEFAULTS, obj); return true; }
+    carregarPublicado: function () {
+      if (!global.CebbApi) return Promise.resolve(false);
+      return CebbApi.request('/api/content').then(function (obj) {
+        if (obj && typeof obj === 'object' && Object.keys(obj).length) {
+          cache = merge(DEFAULTS, obj);
+          return true;
+        }
         return false;
-      });
+      }).catch(function () { return false; });
     },
     sha256: function (text) {
       if (!(global.crypto && crypto.subtle)) return Promise.resolve(sha256sync(text));

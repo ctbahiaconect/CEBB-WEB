@@ -9,10 +9,10 @@
   'use strict';
   var UI = global.UI, SES_KEY = 'bb_sessao_sala', timers = [], listeners = [];
 
-  function ses() { try { return JSON.parse(localStorage.getItem(SES_KEY)); } catch (e) { return null; } }
-  function setSes(s) { try { localStorage.setItem(SES_KEY, JSON.stringify(s)); } catch (e) {} }
-  function lerJSON(k, def) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
-  function gravar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function ses() { try { return JSON.parse(sessionStorage.getItem(SES_KEY)); } catch (e) { return null; } }
+  function setSes(s) { try { sessionStorage.setItem(SES_KEY, JSON.stringify(s)); } catch (e) {} }
+  function lerJSON(k, def) { try { var v = JSON.parse(sessionStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
+  function gravar(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function slug(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]/g, ''); }
 
   function parar() {
@@ -46,7 +46,7 @@
           '<div class="info"><span>👤 <b>' + UI.esc(sa.professor) + '</b></span><span>🗓 ' + UI.esc(sa.dia) + ' · ' + UI.esc(sa.horario) + '</span><span>' + UI.esc(sa.descricao || '') + '</span></div>' +
           '<div class="rodape"><a class="btn btn-primario btn-sm" href="#/salas/' + UI.esc(sa.id) + '">Entrar na sala</a>' + (ativa ? '<span class="ao-vivo">AO VIVO</span>' : '') + '</div></article>';
       }).join('') + '</div>' : '<div class="vazio"><div class="ic">🏫</div><p>Nenhuma sala cadastrada ainda.</p></div>');
-    el.querySelector('#sair-ses').addEventListener('click', function () { localStorage.removeItem(SES_KEY); lista(el, data); UI.observar(el); });
+    el.querySelector('#sair-ses').addEventListener('click', function () { sessionStorage.removeItem(SES_KEY); lista(el, data); UI.observar(el); });
     el.querySelector('#f-cod').addEventListener('submit', function (e) {
       e.preventDefault();
       var c = el.querySelector('#cod').value.trim().toUpperCase();

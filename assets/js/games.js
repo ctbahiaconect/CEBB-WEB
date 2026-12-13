@@ -11,13 +11,14 @@
   function norm(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, ''); }
   function addLimpeza(fn) { limpar.push(fn); }
 
-  function getRank() { try { return JSON.parse(localStorage.getItem(RANK_KEY)) || {}; } catch (e) { return {}; } }
+  var serverRank = {};
+  function getRank() { return serverRank; }
   function salvarRank(jogo, nome, pts) {
-    var r = getRank(); r[jogo] = r[jogo] || [];
-    r[jogo].push({ nome: nome || 'Anônimo', pts: pts, data: UI.hoje() });
-    r[jogo].sort(function (a, b) { return b.pts - a.pts; });
-    r[jogo] = r[jogo].slice(0, 10);
-    try { localStorage.setItem(RANK_KEY, JSON.stringify(r)); } catch (e) {}
+    serverRank[jogo] = serverRank[jogo] || [];
+    serverRank[jogo].push({ nome: nome || 'Anônimo', pts: pts, data: UI.hoje() });
+    serverRank[jogo].sort(function (a, b) { return b.pts - a.pts; });
+    serverRank[jogo] = serverRank[jogo].slice(0, 10);
+    if (global.CebbApi && CebbApi.token()) CebbApi.request('/api/scores', { method: 'POST', json: { game: jogo, points: pts } }).catch(function () {});
   }
   function rankHTML(jogo) {
     var l = (getRank()[jogo] || []);
@@ -26,7 +27,7 @@
   }
   function telaFinal(el, jogo, pts, msg, reiniciar) {
     var nome = '';
-    try { nome = localStorage.getItem(NOME_KEY) || ''; } catch (e) {}
+    try { nome = sessionStorage.getItem(NOME_KEY) || ''; } catch (e) {}
     el.innerHTML = '<div class="resultado"><div class="trofeu">🏆</div><h2>' + UI.esc(msg) + '</h2><p style="font-size:1.3rem">Você fez <b style="color:var(--azul)">' + pts + ' pontos</b></p>' +
       '<form class="resp-form" id="f-rank" style="margin:1rem auto"><input class="input" style="font-size:1rem;font-weight:600" maxlength="24" placeholder="Seu nome para o ranking" value="' + UI.esc(nome) + '" aria-label="Seu nome"><button class="btn btn-primario">Salvar</button></form>' +
       '<button class="btn btn-ghost" id="b-again">Jogar de novo</button>' +
@@ -35,7 +36,7 @@
     el.querySelector('#f-rank').addEventListener('submit', function (e) {
       e.preventDefault();
       var n = e.target.querySelector('input').value.trim() || 'Anônimo';
-      try { localStorage.setItem(NOME_KEY, n); } catch (x) {}
+      try { sessionStorage.setItem(NOME_KEY, n); } catch (x) {}
       salvarRank(jogo, n, pts);
       el.querySelector('#rank-box').innerHTML = rankHTML(jogo);
       e.target.remove(); UI.toast('Pontuação salva!');
