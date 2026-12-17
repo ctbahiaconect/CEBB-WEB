@@ -1,0 +1,6 @@
+{
+  "_ajuda": "No GitHub Pages (ou com a API em outro domínio), coloque em apiUrl a URL pública da API, sem barra no final. Ex.: https://sua-api.workers.dev. Deixe vazio quando o site estiver sendo aberto pelo próprio backend (http://127.0.0.1:8000).",
+  "apiUrl": "https://electricity-limitation-arg-approx.trycloudflare.com",
+  "requestTimeoutMs": 15000,
+  "maxRetries": 2
+}
