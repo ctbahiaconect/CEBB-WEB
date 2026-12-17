@@ -61,6 +61,13 @@ p { margin: 0 0 1em; }
 .aviso-topo button { background: transparent; border: 0; color: #fff; opacity: .7; font-size: 1.2rem; line-height: 1; margin-left: auto; }
 .aviso-topo button:hover { opacity: 1; }
 
+/* ---------- aviso de conexão (aparece só quando a API falha) ---------- */
+.status-conexao { background: #7a1625; color: #fff; font-size: .9rem; position: relative; z-index: 59; }
+.status-conexao[hidden] { display: none; }
+.status-conexao .container { display: flex; align-items: center; justify-content: center; gap: .8rem; padding-block: .55rem; text-align: center; flex-wrap: wrap; }
+.status-conexao button { background: #fff; color: #7a1625; border: 0; border-radius: 999px; padding: .35rem .95rem; font-weight: 800; font-size: .82rem; }
+.status-conexao button:disabled { opacity: .65; cursor: wait; }
+
 /* ---------- cabeçalho ---------- */
 .site-header {
   position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,.88); backdrop-filter: blur(14px);
