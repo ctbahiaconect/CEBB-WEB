@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
   var TOKEN_KEY = 'bb_api_token', USER_KEY = 'bb_api_user';
-  var API_URL = 'https://portable-legislature-track-suzuki.trycloudflare.com'; // Use '' quando o site for servido pelo backend; ou cole a URL do Cloudflare aqui.
+  var API_URL = 'https://harvard-trusted-suggested-motivated.trycloudflare.com'; // Use '' quando o site for servido pelo backend; ou cole a URL do Cloudflare aqui.
   var _user = null;
   function url(p) { return API_URL.replace(/\/$/, '') + p; }
   function token() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
