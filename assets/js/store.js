@@ -1,12 +1,12 @@
 /* ============================================================
-   Colégio Estadual Barros Barreto — Armazenamento de dados
-   Compartilhado entre o site público e o painel administrativo.
-   Os dados ficam no banco SQLite do backend. O navegador não
-   mantém conteúdo público persistido localmente.
+   Colégio Estadual Barros Barreto — Conteúdo do site
+   O banco de dados do backend é a fonte oficial. O navegador mantém
+   uma cópia em cache para abrir rápido e continuar exibindo o site
+   quando a API estiver temporariamente fora do ar.
    ============================================================ */
 (function (global) {
   'use strict';
-  var KEY = 'bb_site_data_v1';
+  var KEY = 'cebb_content_cache_v2';
 
   var DEFAULTS = {
     settings: {
@@ -154,17 +154,26 @@
       { id: 'sm2', salaId: 's2', titulo: 'Guia de redação ENEM', url: '#', tipo: 'PDF' },
       { id: 'sm3', salaId: 's3', titulo: 'Videoaula: Ecologia', url: 'https://www.youtube.com/', tipo: 'Vídeo' },
       { id: 'sm4', salaId: 's4', titulo: 'Linha do tempo da Bahia', url: '#', tipo: 'Link' }
-    ],
-    mensagens: [],
-    admins: [
-      /* usuário padrão: admin / admin123 — troque no painel (Usuários) */
-      { id: 'u1', user: 'admin', nome: 'Administrador', hash: '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9' }
     ]
   };
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  var KEYS_PERIGOSAS = ['__proto__', 'prototype', 'constructor'];
 
-  /* mescla padrões em objetos (arrays do usuário prevalecem) */
+  /* Remove resíduos de versões antigas e chaves que poderiam alterar protótipos. */
+  function limparEntrada(value, top) {
+    if (Array.isArray(value)) return value.map(function (v) { return limparEntrada(v, false); });
+    if (!value || typeof value !== 'object') return value;
+    var out = {};
+    Object.keys(value).forEach(function (k) {
+      if (KEYS_PERIGOSAS.indexOf(k) >= 0) return;
+      if (top && (k === 'admins' || k === 'mensagens')) return;
+      out[k] = limparEntrada(value[k], false);
+    });
+    return out;
+  }
+
+  /* Mescla padrões em objetos. Arrays do servidor prevalecem. */
   function merge(def, cur) {
     if (Array.isArray(def)) return Array.isArray(cur) ? cur : clone(def);
     if (def && typeof def === 'object') {
@@ -177,86 +186,114 @@
     return (cur === undefined || cur === null) ? def : cur;
   }
 
+  var cache = null, revision = 0, updatedAt = '', iniciado = false;
 
-  /* SHA-256 em JS puro (usado quando crypto.subtle não está disponível) */
-  function sha256sync(str) {
-    var utf8 = unescape(encodeURIComponent(str));
-    var K = [], H = [], i, j, w = [];
-    var isP = function (n) { for (var f = 2; f * f <= n; f++) if (n % f === 0) return false; return true; };
-    var frac = function (x) { return ((x - Math.floor(x)) * 4294967296) | 0; };
-    for (var c = 2, k = 0; k < 64; c++) if (isP(c)) { if (k < 8) H[k] = frac(Math.pow(c, 0.5)); K[k++] = frac(Math.pow(c, 1 / 3)); }
-    var bytes = [];
-    for (i = 0; i < utf8.length; i++) bytes.push(utf8.charCodeAt(i));
-    var bitLen = bytes.length * 8;
-    bytes.push(0x80);
-    while (bytes.length % 64 !== 56) bytes.push(0);
-    for (i = 7; i >= 0; i--) bytes.push(i >= 4 ? 0 : (bitLen >>> (i * 8)) & 255);
-    var rr = function (v, n) { return (v >>> n) | (v << (32 - n)); };
-    for (var off = 0; off < bytes.length; off += 64) {
-      for (i = 0; i < 16; i++) w[i] = (bytes[off + i * 4] << 24) | (bytes[off + i * 4 + 1] << 16) | (bytes[off + i * 4 + 2] << 8) | bytes[off + i * 4 + 3];
-      for (i = 16; i < 64; i++) {
-        var s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
-        var s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
-        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
-      }
-      var a = H[0], b = H[1], cc = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
-      for (i = 0; i < 64; i++) {
-        var S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25), ch = (e & f) ^ (~e & g);
-        var t1 = (h + S1 + ch + K[i] + w[i]) | 0;
-        var S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22), mj = (a & b) ^ (a & cc) ^ (b & cc);
-        var t2 = (S0 + mj) | 0;
-        h = g; g = f; f = e; e = (d + t1) | 0; d = cc; cc = b; b = a; a = (t1 + t2) | 0;
-      }
-      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + cc) | 0; H[3] = (H[3] + d) | 0;
-      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  function persistir() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        data: cache, revision: revision, updatedAt: updatedAt, cachedAt: Date.now()
+      }));
+    } catch (e) {
+      /* Cota do navegador cheia: o servidor continua sendo a fonte oficial. */
     }
-    return H.map(function (x) { return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
   }
 
-  var cache = null;
+  function carregarCache() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (saved && saved.data && typeof saved.data === 'object') {
+        cache = merge(DEFAULTS, limparEntrada(saved.data, true));
+        revision = Number(saved.revision) || 0;
+        updatedAt = saved.updatedAt || '';
+        return;
+      }
+    } catch (e) { /* cache inválido é ignorado */ }
+    cache = merge(DEFAULTS, null);
+    revision = 0;
+    updatedAt = '';
+  }
+
+  function iniciar() {
+    if (iniciado) return;
+    iniciado = true;
+    carregarCache();
+  }
+
+  function sincronizar(data, rev, quando) {
+    cache = merge(DEFAULTS, limparEntrada(data || {}, true));
+    revision = Number(rev) || revision || 0;
+    if (quando) updatedAt = quando;
+    persistir();
+  }
+
+  function mesmaCoisa(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
 
   var Store = {
     defaults: function () { return clone(DEFAULTS); },
     get: function () {
-      if (cache) return cache;
-      cache = merge(DEFAULTS, null);
+      iniciar();
       return cache;
     },
-    save: function (data) {
-      cache = merge(DEFAULTS, data || cache);
-      if (global.CebbApi) {
-        CebbApi.request('/api/content', { method: 'PUT', json: cache }).catch(function () {});
-      }
-      return true;
+    clone: function () { return clone(this.get()); },
+    revision: function () { iniciar(); return revision; },
+    updatedAt: function () { iniciar(); return updatedAt; },
+    init: function () { iniciar(); return this; },
+    reloadFromCache: function () {
+      iniciado = true;
+      carregarCache();
+      return cache;
     },
-    reset: function () {
-      cache = merge(DEFAULTS, null);
-      if (global.CebbApi) CebbApi.request('/api/content', { method: 'PUT', json: cache }).catch(function () {});
-    },
-    reload: function () { cache = null; return Store.get(); },
-    uid: function (p) { return (p || 'id') + Math.random().toString(36).slice(2, 9); },
-    exportJSON: function () { return JSON.stringify(Store.get(), null, 2); },
-    importJSON: function (txt) {
-      var obj = typeof txt === 'string' ? JSON.parse(txt) : txt;
-      cache = merge(DEFAULTS, obj);
-      return Store.save(cache);
-    },
-    carregarPublicado: function () {
-      if (!global.CebbApi) return Promise.resolve(false);
-      return CebbApi.request('/api/content').then(function (obj) {
-        if (obj && typeof obj === 'object' && Object.keys(obj).length) {
-          cache = merge(DEFAULTS, obj);
-          return true;
+    refresh: function () {
+      iniciar();
+      if (!global.CebbApi) return Promise.reject(new Error('API indisponível.'));
+      var antes = JSON.stringify(cache), revAntes = revision;
+      return CebbApi.fetchContent().then(function (envelope) {
+        if (!envelope || !envelope.data || typeof envelope.data !== 'object') {
+          throw CebbApi.error('Resposta de conteúdo inválida.', 'invalid');
         }
-        return false;
-      }).catch(function () { return false; });
-    },
-    sha256: function (text) {
-      if (!(global.crypto && crypto.subtle)) return Promise.resolve(sha256sync(text));
-      return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
-        return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        sincronizar(envelope.data, envelope.revision, envelope.updated_at);
+        return JSON.stringify(cache) !== antes || revision !== revAntes;
       });
     },
+    saveServer: function (data) {
+      iniciar();
+      if (!global.CebbApi) return Promise.reject(new Error('API indisponível.'));
+      var payload = merge(DEFAULTS, limparEntrada(data || cache, true));
+      var payloadText = JSON.stringify(payload);
+      function conferirRemoto() {
+        return CebbApi.fetchContent().then(function (envelope) {
+          if (!envelope || !envelope.data) return false;
+          var remoto = merge(DEFAULTS, limparEntrada(envelope.data, true));
+          if (!mesmaCoisa(remoto, payload)) return false;
+          sincronizar(remoto, envelope.revision, envelope.updated_at);
+          return true;
+        }).catch(function () { return false; });
+      }
+      return CebbApi.request('/api/content', {
+        method: 'PUT',
+        json: payload,
+        headers: { 'If-Match': '"' + revision + '"' },
+        retries: 0
+      }).then(function (res) {
+        if (!res || res.saved !== true) throw CebbApi.error('O servidor não confirmou o salvamento.', 'invalid');
+        sincronizar(payload, res.revision, res.updated_at);
+        return res;
+      }).catch(function (erro) {
+        // Se a gravação chegou ao servidor mas a resposta se perdeu no túnel,
+        // a próxima revisão já contém exatamente o que tentamos salvar.
+        if (erro && erro.status >= 400 && erro.status < 500 && erro.status !== 409) {
+          throw erro;
+        }
+        return conferirRemoto().then(function (ok) {
+          if (ok) return { saved: true, revision: revision, updated_at: updatedAt, reconciled: true };
+          throw erro;
+        });
+      });
+    },
+    uid: function (p) { return (p || 'id') + Math.random().toString(36).slice(2, 9); },
+    exportJSON: function () { return JSON.stringify(Store.get(), null, 2); },
     KEY: KEY
   };
 

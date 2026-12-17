@@ -50,8 +50,12 @@
       var e = emoji || EMOJIS[h % EMOJIS.length];
       return '<div class="arte" style="background-color:' + c + ';background-image:radial-gradient(circle at 50% 50%,transparent 0 9px,rgba(255,255,255,.28) 9px 11px,transparent 11px),linear-gradient(135deg,' + c + ',' + c2 + ');background-size:44px 44px,100% 100%">' + e + '</div>';
     },
+    asset: function (src) {
+      if (!src) return '';
+      return global.CebbApi ? global.CebbApi.asset(src) : src;
+    },
     imagemOuArte: function (img, seed, alt, emoji) {
-      return img ? '<img src="' + UI.esc(img) + '" alt="' + UI.esc(alt || '') + '" loading="lazy">' : UI.arte(seed, emoji);
+      return img ? '<img src="' + UI.esc(UI.asset(img)) + '" alt="' + UI.esc(alt || '') + '" loading="lazy">' : UI.arte(seed, emoji);
     },
     toast: function (msg) {
       var t = document.getElementById('toast');

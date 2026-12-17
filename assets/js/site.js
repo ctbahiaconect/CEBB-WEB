@@ -25,7 +25,7 @@
   }
   function logoHTML() {
     var s = D.settings;
-    return '<span class="brand-mark">' + (s.logo ? '<img src="' + esc(s.logo) + '" alt="">' : '<span>' + esc((s.sigla || 'BB').slice(0, 3)) + '</span>') + '</span>';
+    return '<span class="brand-mark">' + (s.logo ? '<img src="' + esc(UI.asset(s.logo)) + '" alt="">' : '<span>' + esc((s.sigla || 'BB').slice(0, 3)) + '</span>') + '</span>';
   }
   var NAV = [
     ['#/', 'Início', null], ['#/sobre', 'A escola', null], ['#/ensino', 'Ensino', null], ['#/noticias', 'Notícias', 'noticias'],
@@ -71,7 +71,7 @@
     return '<div class="secao-topo reveal"><div><span class="kicker">' + esc(kicker) + '</span><h2>' + titulo + '</h2>' + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div>' + (link ? '<a class="btn btn-ghost btn-sm" href="' + link[0] + '">' + link[1] + '</a>' : '') + '</div>';
   }
   function cardNoticia(n, grande) {
-    return '<a class="card noticia hover reveal' + (grande ? ' grande' : '') + '" href="#/notica/' + esc(n.id) + '"><div class="capa">' + UI.imagemOuArte(n.img, n.id, n.titulo, '📰') + '<span class="chip">' + esc(n.categoria) + '</span></div>' +
+    return '<a class="card noticia hover reveal' + (grande ? ' grande' : '') + '" href="#/noticia/' + esc(n.id) + '"><div class="capa">' + UI.imagemOuArte(n.img, n.id, n.titulo, '📰') + '<span class="chip">' + esc(n.categoria) + '</span></div>' +
       '<div class="corpo"><time datetime="' + esc(n.data) + '">' + UI.fmtData(n.data) + '</time><h3>' + esc(n.titulo) + '</h3><p>' + esc(n.resumo) + '</p></div></a>';
   }
   function cardCurso(c) {
@@ -100,7 +100,7 @@
     var palavras = h.titulo.split(' ').map(function (w, i) { return '<span class="palavra" style="animation-delay:' + (0.15 + i * 0.07) + 's">' + esc(w) + '</span>'; }).join(' ');
     var noticias = D.noticias.slice().sort(function (a, b) { return b.data.localeCompare(a.data); });
     var dest = noticias.filter(function (n) { return n.destaque; })[0] || noticias[0], outras = noticias.filter(function (n) { return n !== dest; }).slice(0, 4);
-    var tick = proximos(5).map(function (a) { return '<span>' + esc(a.titulo) + ' — ' + UI.parseData(a.data).getDate() + '/' + (UI.parseData(a.data).getMonth() + 1) + '</span>'; }).concat(noticias.slice(0, 3).map(function (n) { return '<span>' + esc(n.titulo) + '</span>'; }));
+    var tick = proximos(5).map(function (a) { var dt = UI.parseData(a.data); return dt ? '<span>' + esc(a.titulo) + ' — ' + dt.getDate() + '/' + (dt.getMonth() + 1) + '</span>' : ''; }).concat(noticias.slice(0, 3).map(function (n) { return '<span>' + esc(n.titulo) + '</span>'; }));
     var tk = tick.length ? tick.join('') : '<span>' + esc(s.slogan) + '</span>';
     var html = '<section class="hero"><div class="container hero-grid"><div><span class="hero-badge"><i></i> Ano letivo ' + esc(s.anoLetivo) + '</span><h1>' + palavras + '</h1><p class="sub">' + esc(h.subtitulo) + '</p>' +
       '<div class="hero-cta">' + (secaoOn('salas') ? '<a class="btn btn-amarelo" href="' + esc(h.cta1Link) + '">' + esc(h.cta1Texto) + '</a>' : '') + '<a class="btn btn-branco" href="' + esc(h.cta2Link) + '">' + esc(h.cta2Texto) + '</a></div></div>' +
@@ -200,13 +200,13 @@
     var r = D.galeria.filter(function (g) { return !filtroGal || g.cat === filtroGal; });
     l.innerHTML = r.map(function (g, i) {
       var ar = ['4/3', '1/1', '3/4', '16/10'][UI.hash(g.id) % 4];
-      return '<button class="foto reveal" data-g="' + esc(g.id) + '" style="--ar:' + ar + '" aria-label="Ampliar: ' + esc(g.legenda) + '">' + (g.img ? '<img src="' + esc(g.img) + '" alt="' + esc(g.legenda) + '" loading="lazy">' : UI.arte(g.id, ['📸', '🎨', '⚽', '🎶', '🔬', '📚'][i % 6])) + '<span class="leg">' + esc(g.legenda) + '</span></button>';
+      return '<button class="foto reveal" data-g="' + esc(g.id) + '" style="--ar:' + ar + '" aria-label="Ampliar: ' + esc(g.legenda) + '">' + (g.img ? '<img src="' + esc(UI.asset(g.img)) + '" alt="' + esc(g.legenda) + '" loading="lazy">' : UI.arte(g.id, ['📸', '🎨', '⚽', '🎶', '🔬', '📚'][i % 6])) + '<span class="leg">' + esc(g.legenda) + '</span></button>';
     }).join('') || '<div class="vazio"><div class="ic">🖼️</div><p>Nenhuma foto nesta categoria.</p></div>';
     UI.observar(l);
     l.querySelectorAll('[data-g]').forEach(function (b) {
       b.onclick = function () {
         var g = D.galeria.filter(function (x) { return x.id === b.getAttribute('data-g'); })[0];
-        UI.modal((g.img ? '<img src="' + esc(g.img) + '" alt="' + esc(g.legenda) + '">' : UI.arte(g.id, '📸')) + '<p style="color:#fff;text-align:center;margin:.8rem 0 .2rem;font-weight:700">' + esc(g.legenda) + '</p>', true);
+        UI.modal((g.img ? '<img src="' + esc(UI.asset(g.img)) + '" alt="' + esc(g.legenda) + '">' : UI.arte(g.id, '📸')) + '<p style="color:#fff;text-align:center;margin:.8rem 0 .2rem;font-weight:700">' + esc(g.legenda) + '</p>', true);
       };
     });
   }
@@ -249,18 +249,33 @@
   };
   function ligarContato() {
     var f = document.getElementById('f-contato'); if (!f) return;
-    f.addEventListener('submit', function (e) {
+    f.addEventListener('submit', async function (e) {
       e.preventDefault();
       if (document.getElementById('c-site').value) return;
       var nome = f.querySelector('#c-nome').value.trim(), email = f.querySelector('#c-email').value.trim(), texto = f.querySelector('#c-texto').value.trim();
       if (!nome || !/^\S+@\S+\.\S+$/.test(email) || !texto) { UI.toast('Preencha nome, e-mail válido e mensagem.'); return; }
       var msg = { id: Store.uid('m'), nome: nome, email: email, assunto: f.querySelector('#c-assunto').value, texto: texto, data: new Date().toISOString(), lida: false };
       var s = D.settings, corpo = 'Nome: ' + nome + '\nE-mail: ' + email + '\nAssunto: ' + msg.assunto + '\n\n' + texto;
-      f.reset(); UI.confete();
-      UI.modal('<h3>Quase lá! Escolha como enviar</h3><p style="color:var(--suave)">Para a sua mensagem chegar até a escola, envie por um destes canais já preenchidos:</p>' +
-        '<div style="display:grid;gap:.7rem"><a class="btn btn-primario" href="mailto:' + esc(s.email) + '?subject=' + encodeURIComponent('[Site] ' + msg.assunto) + '&body=' + encodeURIComponent(corpo) + '">✉️ Enviar por e-mail</a>' +
-        (s.whatsapp ? '<a class="btn btn-primario" style="background:#1FA971" target="_blank" rel="noopener" href="https://wa.me/' + esc(s.whatsapp) + '?text=' + encodeURIComponent(corpo) + '">💬 Enviar pelo WhatsApp</a>' : '') + '<button class="btn btn-ghost" data-fechar>Fechar</button></div>');
-      CebbApi.request('/api/messages', { method: 'POST', json: { name: nome, email: email, subject: msg.assunto, text: texto } }).then(function () { UI.toast('Mensagem salva no servidor!'); }).catch(function (x) { UI.toast('Não foi possível salvar: ' + x.message); });
+      var botao = f.querySelector('button[type=submit], button');
+      function canais(titulo, aviso) {
+        UI.modal('<h3>' + titulo + '</h3><p style="color:var(--suave)">' + aviso + '</p>' +
+          '<div style="display:grid;gap:.7rem"><a class="btn btn-primario" href="mailto:' + esc(s.email) + '?subject=' + encodeURIComponent('[Site] ' + msg.assunto) + '&body=' + encodeURIComponent(corpo) + '">✉️ Enviar por e-mail</a>' +
+          (s.whatsapp ? '<a class="btn btn-primario" style="background:#1FA971" target="_blank" rel="noopener" href="https://wa.me/' + esc(s.whatsapp) + '?text=' + encodeURIComponent(corpo) + '">💬 Enviar pelo WhatsApp</a>' : '') + '<button class="btn btn-ghost" data-fechar>Fechar</button></div>');
+      }
+      if (botao) { botao.disabled = true; botao.textContent = 'Enviando…'; }
+      try {
+        await CebbApi.request('/api/messages', { method: 'POST', timeoutMs: 20000, json: { name: nome, email: email, subject: msg.assunto, text: texto, website: document.getElementById('c-site').value } });
+        f.reset();
+        UI.confete();
+        UI.toast('Mensagem registrada no servidor da escola!');
+        canais('Mensagem registrada!', 'A escola já recebeu sua mensagem no painel. Se quiser, envie também por um destes canais:');
+      } catch (x) {
+        // O texto não é perdido: o formulário continua preenchido e os canais diretos são oferecidos.
+        canais('Não foi possível registrar agora', 'O servidor não respondeu. Não feche esta aba: o texto continua no formulário. Você pode tentar novamente ou enviar diretamente:');
+        UI.toast('Não foi possível registrar: ' + x.message);
+      } finally {
+        if (botao) { botao.disabled = false; botao.textContent = 'Enviar mensagem'; }
+      }
     });
   }
 
@@ -269,8 +284,8 @@
     if (u) {
       return topo('Minha conta', 'Sua sessão está conectada ao servidor.') +
         '<section class="secao"><div class="container"><div class="card" style="max-width:680px;margin:auto;text-align:center">' +
-        (u.photo ? '<img src="' + esc(CebbApi.url(u.photo)) + '" alt="Foto de perfil" style="width:120px;height:120px;border-radius:50%;object-fit:cover">' : '<div class="avatar" style="margin:auto;width:120px;height:120px;font-size:2rem"><span>' + esc(UI.iniciais(u.nome)) + '</span></div>') +
-        '<h2 style="margin:.8rem 0 .2rem">' + esc(u.nome) + '</h2><p>@' + esc(u.username) + ' · ' + esc(u.email) + '</p>' +
+        (u.photo ? '<img src="' + esc(UI.asset(u.photo)) + '" alt="Foto de perfil" style="width:120px;height:120px;border-radius:50%;object-fit:cover">' : '<div class="avatar" style="margin:auto;width:120px;height:120px;font-size:2rem"><span>' + esc(UI.iniciais(u.name || u.username)) + '</span></div>') +
+        '<h2 style="margin:.8rem 0 .2rem">' + esc(u.name || u.username) + '</h2><p>@' + esc(u.username) + ' · ' + esc(u.email) + '</p>' +
         '<div style="display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap"><a class="btn btn-primario" href="#/salas">Entrar nas salas</a><button class="btn btn-ghost" id="conta-sair">Sair da conta</button></div></div></div></section>';
     }
     return topo('Entrar ou criar conta', 'Os dados são armazenados no servidor da escola.') +
@@ -282,6 +297,12 @@
     app.innerHTML = '<div class="pg-in">' + P.conta() + '</div>';
     ligarConta();
     UI.observar(app);
+    if (CebbApi.token()) {
+      var antes = JSON.stringify(CebbApi.user());
+      CebbApi.me().then(function (u) {
+        if (location.hash.indexOf('#/conta') === 0 && JSON.stringify(u) !== antes) mostrarConta();
+      }).catch(function () { /* a sessão expirada é tratada pelo evento global */ });
+    }
   }
 
   function ligarConta() {
@@ -307,10 +328,61 @@
       }
     });
     var registro = document.getElementById('f-registro-api');
-    if (registro) registro.addEventListener('submit', async function (e) { e.preventDefault(); try { var photo = document.getElementById('reg-photo').files[0]; await CebbApi.register({ name: document.getElementById('reg-nome').value, username: document.getElementById('reg-user').value, email: document.getElementById('reg-email').value, password: document.getElementById('reg-pass').value, role: document.getElementById('reg-role').value, photo: photo }); UI.toast('Conta criada com sucesso!'); mostrarConta(); } catch (x) { UI.toast(x.message); } });
+    if (registro) registro.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var botao = registro.querySelector('button');
+      var photo = document.getElementById('reg-photo').files[0];
+      if (!photo) { UI.toast('Escolha uma foto de perfil para criar a conta.'); return; }
+      if (botao) { botao.disabled = true; botao.textContent = 'Criando conta…'; }
+      try {
+        await CebbApi.register({ name: document.getElementById('reg-nome').value, username: document.getElementById('reg-user').value, email: document.getElementById('reg-email').value, password: document.getElementById('reg-pass').value, role: document.getElementById('reg-role').value, photo: photo });
+        UI.toast('Conta criada com sucesso!');
+        mostrarConta();
+      } catch (x) {
+        UI.toast(x.message);
+      } finally {
+        if (botao) { botao.disabled = false; botao.textContent = 'Criar conta'; }
+      }
+    });
   }
 
   function desligada() { return topo('Página indisponível', '', 'Indisponível') + '<section class="secao"><div class="container vazio"><div class="ic">🚧</div><p>Esta seção está desativada no momento.</p><a class="btn btn-primario" href="#/">Voltar ao início</a></div></section>'; }
+
+  /* ---------- conexão com o servidor ---------- */
+  function mostrarAvisoConexao(erro) {
+    var el = document.getElementById('status-conexao');
+    if (!el) return;
+    var detalhe = erro && erro.message ? erro.message : 'Sem conexão com o servidor da escola.';
+    el.hidden = false;
+    el.innerHTML = '<div class="container"><span>⚠️ ' + esc(detalhe) + ' Exibindo o conteúdo salvo neste navegador.</span><button type="button" id="btn-reconectar">Tentar novamente</button></div>';
+    var b = document.getElementById('btn-reconectar');
+    if (b) b.onclick = async function () {
+      b.disabled = true;
+      b.textContent = 'Conectando…';
+      try {
+        await CebbApi.reinit();
+        var mudou = await Store.refresh();
+        esconderAvisoConexao();
+        UI.toast('Conexão restabelecida!');
+        if (mudou) remontarSeSeguro();
+      } catch (x) {
+        mostrarAvisoConexao(x);
+        UI.toast(x.message || 'Ainda sem conexão.');
+      }
+    };
+  }
+
+  function esconderAvisoConexao() {
+    var el = document.getElementById('status-conexao');
+    if (el) { el.hidden = true; el.innerHTML = ''; }
+  }
+
+  function remontarSeSeguro() {
+    var rota = (location.hash || '#/').replace(/^#\/?/, '').split('/')[0] || 'home';
+    var modalAberto = document.getElementById('modal').classList.contains('aberto');
+    var ativo = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (!modalAberto && !ativo && rota !== 'conta' && rota !== 'contato' && rota !== 'salas') montar();
+  }
 
   /* ---------- roteador ---------- */
   function rota() {
@@ -348,7 +420,14 @@
   }
   window.addEventListener('hashchange', rota);
   window.addEventListener('storage', function (e) {
-    if (e.key === Store.KEY) { Store.reload(); montar(); }
+    if (e.key === Store.KEY) { Store.reloadFromCache(); montar(); }
+  });
+  window.addEventListener('cebb:auth-expired', function () {
+    var rotaAtual = (location.hash || '#/').replace(/^#\/?/, '').split('/')[0];
+    if (rotaAtual === 'conta') {
+      UI.toast('Sua sessão expirou. Entre novamente.');
+      if (location.hash === '#/conta') rota(); else location.hash = '#/conta';
+    }
   });
   window.addEventListener('scroll', function () {
     var y = window.scrollY, h = document.getElementById('header'), v = document.getElementById('voltar-topo');
@@ -356,7 +435,20 @@
   }, { passive: true });
   document.getElementById('voltar-topo').addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
   document.addEventListener('DOMContentLoaded', function () {});
-  /* Carrega exclusivamente os dados registrados no backend. */
-  Store.carregarPublicado().then(function () { montar(); }, function () { montar(); });
+  /* Abre rápido com o cache e atualiza em segundo plano. */
+  CebbApi.init().then(function () {
+    Store.init();
+    montar();
+    return Store.refresh().then(function (mudou) {
+      esconderAvisoConexao();
+      if (mudou) remontarSeSeguro();
+    }).catch(function (erro) {
+      mostrarAvisoConexao(erro);
+    });
+  }).catch(function (erro) {
+    Store.init();
+    montar();
+    mostrarAvisoConexao(erro);
+  });
   setTimeout(function () { var c = document.getElementById('carregando'); if (c) c.classList.add('fim'); }, 650);
 })();

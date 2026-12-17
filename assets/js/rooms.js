@@ -2,8 +2,8 @@
    Salas de aula virtuais
    - Videoaula via Jitsi Meet (funciona entre dispositivos)
    - Mural, atividades, materiais, presença e chat
-   Obs.: sem servidor, o chat e a presença sincronizam entre abas
-   do MESMO navegador. Veja o README para ligar a um backend.
+   O chat usa o backend (com atualização incremental). Presença, avisos
+   extras e entregas continuam locais ao navegador, como recursos de apoio.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -67,7 +67,7 @@
     var ativs = (data.salaAtividades || []).filter(function (a) { return a.salaId === id; });
     var mats = (data.salaMateriais || []).filter(function (a) { return a.salaId === id; });
     var entKey = 'bb_entregas_' + slug(s.nome) + '_' + id, entregas = lerJSON(entKey, {});
-    var chatKey = 'bb_chat_' + id, presKey = 'bb_pres_' + id, liveKey = 'bb_aovivo_' + id;
+    var presKey = 'bb_pres_' + id, liveKey = 'bb_aovivo_' + id;
     var jitsi = 'CEBB' + slug(sa.id + sa.codigo) + 'Aula';
 
     el.innerHTML = '<a href="#/salas" class="btn btn-ghost btn-sm" style="margin-bottom:1rem">← Todas as salas</a>' +
@@ -117,51 +117,82 @@
     el.querySelector('#entrar-aula').addEventListener('click', function () {
       var v = el.querySelector('#video');
       v.innerHTML = '<iframe allow="camera; microphone; fullscreen; display-capture; autoplay" title="Videoaula" src="https://meet.jit.si/' + jitsi + '#userInfo.displayName=%22' + encodeURIComponent(s.nome) + '%22&config.prejoinPageEnabled=false&config.startWithVideoMuted=true"></iframe>';
-      sistema(s.nome + ' entrou na videoaula');
     });
     var iniciar = el.querySelector('#iniciar');
-    if (iniciar) iniciar.addEventListener('click', function () { gravar(liveKey, Date.now()); sistema('▶ ' + s.nome + ' iniciou a aula ao vivo'); UI.toast('Aula marcada como ao vivo'); });
+    if (iniciar) iniciar.addEventListener('click', function () { gravar(liveKey, Date.now()); UI.toast('Aula marcada como ao vivo'); });
     var na = el.querySelector('#novo-aviso');
     if (na) na.addEventListener('click', function () {
       var b = UI.modal('<h3>Novo aviso para a turma</h3><form class="form" id="f-av"><div class="campo"><textarea class="input" id="av-t" rows="4" required maxlength="400" placeholder="Escreva o aviso"></textarea></div><button class="btn btn-primario">Publicar aviso</button></form><p style="color:var(--suave);font-size:.85rem;margin-top:.8rem">Este aviso fica salvo neste navegador. Para avisos permanentes, use o painel administrativo.</p>');
       b.querySelector('#f-av').addEventListener('submit', function (e) {
         e.preventDefault();
         var item = { id: 'x' + Date.now(), texto: b.querySelector('#av-t').value.trim(), data: UI.hoje() };
-        avisosExtra.push(item); gravar('bb_avisos_' + id, avisosExtra); avisos.unshift(item); UI.fecharModal(); aba(0); sistema('📣 Novo aviso publicado no mural');
+        avisosExtra.push(item); gravar('bb_avisos_' + id, avisosExtra); avisos.unshift(item); UI.fecharModal(); aba(0);
       });
     });
-    el.querySelector('#mao').addEventListener('click', function () { sistema('✋ ' + s.nome + ' levantou a mão'); UI.toast('Pedido enviado ao professor'); });
+    el.querySelector('#mao').addEventListener('click', function () { UI.toast('Pedido enviado ao professor'); });
 
     /* ----- chat ----- */
     var box = el.querySelector('#msgs');
+    var chatMsgs = [], ultimoChatId = 0, chatCarregando = false, chatInicializado = false, chatErro = '';
+    var contaChat = global.CebbApi ? CebbApi.user() : null;
+    function desenharChat(rolar) {
+      var html = chatMsgs.length ? chatMsgs.map(function (m) {
+        var minha = (contaChat && m.user_id === contaChat.id) || m.name === s.nome;
+        return '<div class="msg' + (minha ? ' eu' : '') + '"><b>' + UI.esc(m.name) + '</b>' + UI.esc(m.text) + '</div>';
+      }).join('') : '<div class="msg sistema">Seja o primeiro a escrever 👋</div>';
+      if (chatErro) html += '<div class="msg sistema">' + UI.esc(chatErro) + '</div>';
+      box.innerHTML = html;
+      if (rolar && chatMsgs.length) box.scrollTop = box.scrollHeight;
+    }
     function pintar() {
-      if (global.CebbApi) {
-        CebbApi.request('/api/chat/' + encodeURIComponent(id)).then(function (l) {
-          box.innerHTML = l.length ? l.map(function (m) {
-            return '<div class="msg' + (m.name === s.nome ? ' eu' : '') + '"><b>' + UI.esc(m.name) + '</b>' + UI.esc(m.text) + '</div>';
-          }).join('') : '<div class="msg sistema">Seja o primeiro a escrever 👋</div>';
-          box.scrollTop = box.scrollHeight;
-        }).catch(function () {
-          box.innerHTML = '<div class="msg sistema">Não foi possível carregar o chat do servidor.</div>';
-        });
-        return;
-      }
-      box.innerHTML = '<div class="msg sistema">Conexão da API indisponível.</div>';
+      if (chatCarregando) return;
+      chatCarregando = true;
+      var url = '/api/chat/' + encodeURIComponent(id);
+      if (chatInicializado) url += '?after_id=' + ultimoChatId + '&limit=200';
+      CebbApi.request(url, { auth: false, retries: 1 })
+        .then(function (l) {
+          var novas = false;
+          (l || []).forEach(function (m) {
+            if (!m || !m.id || m.id <= ultimoChatId) return;
+            if (chatMsgs.some(function (x) { return x.id === m.id; })) return;
+            chatMsgs.push(m);
+            ultimoChatId = m.id;
+            novas = true;
+          });
+          if (chatMsgs.length > 200) chatMsgs = chatMsgs.slice(-200);
+          chatInicializado = true;
+          chatErro = '';
+          desenharChat(novas);
+        })
+        .catch(function (x) {
+          chatErro = chatMsgs.length
+            ? 'Conexão instável com o chat. Tentando novamente…'
+            : 'Não foi possível carregar o chat do servidor. ' + (x.message || '');
+          desenharChat(false);
+        })
+        .then(function () { chatCarregando = false; });
     }
     function enviar(m) {
-      if (m.sis) return;
-      CebbApi.request('/api/chat/' + encodeURIComponent(id), { method: 'POST', json: { name: s.nome, text: m.t } }).then(function () {
-        pintar();
+      return CebbApi.request('/api/chat/' + encodeURIComponent(id), {
+        method: 'POST',
+        json: { name: s.nome, text: m.t },
+        retries: 0
+      }).then(function (msg) {
+        if (msg && msg.id && msg.id > ultimoChatId && !chatMsgs.some(function (x) { return x.id === msg.id; })) {
+          chatMsgs.push(msg);
+          ultimoChatId = msg.id;
+          chatInicializado = true;
+          chatErro = '';
+          desenharChat(true);
+        }
       }).catch(function (x) { UI.toast('Não foi possível enviar: ' + x.message); });
-    }
-    function sistema(t) {
-      var l = lerJSON(chatKey, []); l.push({ sis: 1, t: t }); gravar(chatKey, l.slice(-120)); pintar();
     }
     el.querySelector('#f-chat').addEventListener('submit', function (e) {
       e.preventDefault();
       var i = el.querySelector('#chat-in'), t = i.value.trim(); if (!t) return;
       enviar({ n: s.nome, p: s.perfil, t: t }); i.value = '';
     });
+    desenharChat(false);
     pintar();
     timers.push(setInterval(pintar, 4000));
 
@@ -174,7 +205,6 @@
     }
     function batida() { var p = lerJSON(presKey, {}); p[s.nome] = { t: Date.now() }; Object.keys(p).forEach(function (k) { if (Date.now() - p[k].t > 120000) delete p[k]; }); gravar(presKey, p); presenca(); }
     batida(); timers.push(setInterval(batida, 10000));
-    sistema(s.nome + ' entrou na sala');
   }
 
   global.Rooms = { lista: lista, sala: sala, parar: parar };

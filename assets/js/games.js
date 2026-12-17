@@ -11,14 +11,44 @@
   function norm(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, ''); }
   function addLimpeza(fn) { limpar.push(fn); }
 
-  var serverRank = {};
+  var serverRank = {}, rankLoaded = {}, rankPromises = {};
   function getRank() { return serverRank; }
-  function salvarRank(jogo, nome, pts) {
+  function mapRanking(list) {
+    return (list || []).map(function (x) {
+      return { nome: x.name || 'Anônimo', pts: Number(x.points) || 0, data: x.created_at || '' };
+    });
+  }
+  function carregarRank(jogo) {
+    if (rankLoaded[jogo]) return Promise.resolve(serverRank[jogo] || []);
+    if (rankPromises[jogo]) return rankPromises[jogo];
+    if (!global.CebbApi) return Promise.resolve([]);
+    rankPromises[jogo] = CebbApi.request('/api/scores/' + encodeURIComponent(jogo), { auth: false, retries: 2 })
+      .then(function (list) {
+        serverRank[jogo] = mapRanking(list);
+        rankLoaded[jogo] = true;
+        return serverRank[jogo];
+      })
+      .catch(function () { return serverRank[jogo] || []; })
+      .then(function (list) { delete rankPromises[jogo]; return list; });
+    return rankPromises[jogo];
+  }
+  function salvarRankLocal(jogo, nome, pts) {
     serverRank[jogo] = serverRank[jogo] || [];
     serverRank[jogo].push({ nome: nome || 'Anônimo', pts: pts, data: UI.hoje() });
     serverRank[jogo].sort(function (a, b) { return b.pts - a.pts; });
     serverRank[jogo] = serverRank[jogo].slice(0, 10);
-    if (global.CebbApi && CebbApi.token()) CebbApi.request('/api/scores', { method: 'POST', json: { game: jogo, points: pts } }).catch(function () {});
+  }
+  function salvarRank(jogo, nome, pts) {
+    if (global.CebbApi && CebbApi.token()) {
+      return CebbApi.request('/api/scores', { method: 'POST', json: { game: jogo, points: pts }, retries: 0 })
+        .then(function (res) {
+          serverRank[jogo] = mapRanking(res.ranking);
+          rankLoaded[jogo] = true;
+          return { online: true };
+        });
+    }
+    salvarRankLocal(jogo, nome, pts);
+    return Promise.resolve({ online: false });
   }
   function rankHTML(jogo) {
     var l = (getRank()[jogo] || []);
@@ -28,18 +58,36 @@
   function telaFinal(el, jogo, pts, msg, reiniciar) {
     var nome = '';
     try { nome = sessionStorage.getItem(NOME_KEY) || ''; } catch (e) {}
+    var logado = !!(global.CebbApi && CebbApi.token());
+    var contaAviso = logado
+      ? ''
+      : '<p style="color:var(--suave);font-size:.9rem">Entre na sua conta para aparecer no ranking da escola. Sem login, a pontuação fica salva apenas neste navegador.</p>';
     el.innerHTML = '<div class="resultado"><div class="trofeu">🏆</div><h2>' + UI.esc(msg) + '</h2><p style="font-size:1.3rem">Você fez <b style="color:var(--azul)">' + pts + ' pontos</b></p>' +
+      contaAviso +
       '<form class="resp-form" id="f-rank" style="margin:1rem auto"><input class="input" style="font-size:1rem;font-weight:600" maxlength="24" placeholder="Seu nome para o ranking" value="' + UI.esc(nome) + '" aria-label="Seu nome"><button class="btn btn-primario">Salvar</button></form>' +
       '<button class="btn btn-ghost" id="b-again">Jogar de novo</button>' +
       '<div class="ranking" style="text-align:left"><h3>Ranking</h3><div id="rank-box">' + rankHTML(jogo) + '</div></div></div>';
     UI.confete();
-    el.querySelector('#f-rank').addEventListener('submit', function (e) {
+    function atualizarRankBox() {
+      var box = el.querySelector('#rank-box');
+      if (box) box.innerHTML = rankHTML(jogo);
+    }
+    if (global.CebbApi) carregarRank(jogo).then(atualizarRankBox);
+    el.querySelector('#f-rank').addEventListener('submit', async function (e) {
       e.preventDefault();
-      var n = e.target.querySelector('input').value.trim() || 'Anônimo';
+      var form = e.target, input = form.querySelector('input'), botao = form.querySelector('button');
+      var n = input.value.trim() || 'Anônimo';
       try { sessionStorage.setItem(NOME_KEY, n); } catch (x) {}
-      salvarRank(jogo, n, pts);
-      el.querySelector('#rank-box').innerHTML = rankHTML(jogo);
-      e.target.remove(); UI.toast('Pontuação salva!');
+      if (botao) { botao.disabled = true; botao.textContent = 'Salvando…'; }
+      try {
+        var result = await salvarRank(jogo, n, pts);
+        atualizarRankBox();
+        form.remove();
+        UI.toast(result.online ? 'Pontuação salva no ranking da escola!' : 'Pontuação salva neste navegador. Entre na conta para o ranking da escola.');
+      } catch (x) {
+        if (botao) { botao.disabled = false; botao.textContent = 'Salvar'; }
+        UI.toast('Não foi possível enviar ao servidor: ' + x.message);
+      }
     });
     el.querySelector('#b-again').addEventListener('click', reiniciar);
   }
@@ -289,7 +337,10 @@
     iniciar: function (id, el, dados) {
       Games.parar();
       var j = Games.lista.filter(function (x) { return x.id === id; })[0];
-      if (j) j.fn(el, dados);
+      if (j) {
+        j.fn(el, dados);
+        carregarRank(id);
+      }
     }
   };
   var Games = global.Games;
